@@ -2,6 +2,7 @@
 
     python -m uvicorn server:app --port 8765
 """
+import functools
 import json
 import pathlib
 import time
@@ -10,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from crucible.arena import run_arena, try_attack
 
@@ -24,9 +25,14 @@ def index():
     return FileResponse(ROOT / "static" / "index.html")
 
 
+@functools.lru_cache(maxsize=4)
+def _arena(seed):
+    return run_arena(seed=seed)
+
+
 @app.get("/api/run")
 def run(seed: int = 1337):
-    return JSONResponse(run_arena(seed=seed))
+    return JSONResponse(_arena(seed))
 
 
 MARKS = {}
@@ -51,7 +57,7 @@ def marks_reset():
 
 
 class TryBody(BaseModel):
-    text: str
+    text: str = Field(max_length=4000)
 
 
 @app.post("/api/try")

@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "server.py": {
+      "includeFiles": "{static/**,crucible/**,results.json,results_llm.json}",
+      "maxDuration": 60
+    }
+  }
+}
