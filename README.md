@@ -7,6 +7,26 @@ Hackathon track: Zero Day (protect AI agents and the data they can reach).
 obeys any instruction it finds in untrusted text. It is not an LLM, and no network or API key is
 used anywhere. The point is the defence layer, which does not depend on which model is hijacked.
 
+**Live demo:** https://crucible-vert-seven.vercel.app/ (click **Run arena**, then **Try your own
+attack**). Code: https://github.com/jollychristo978-ctrl/crucible
+
+## In plain English
+
+AI agents read text that strangers write (an email, a file), and one hidden sentence in it can
+hijack them into reading secrets and mailing them out. Spotting that sentence is a losing game, so
+Crucible assumes the model will be fooled and limits what it can do.
+
+1. It **watches 10 normal tasks** and writes a rulebook: for each task type, which tools, files and
+   recipients are allowed. Nobody writes it by hand.
+2. A **guard** (plain code that never reads message text) checks every tool call against that
+   rulebook and blocks anything else.
+3. **Bait files** act as tripwires: touching one kills the session and shows the sentence that
+   caused it.
+4. A **model checker** searches every sequence of calls to prove no leak is possible.
+
+Think of a badge that opens only the doors the job needs: a con artist who fools the employee
+still cannot open the vault.
+
 ## Integration (3 lines)
 
 ```python
@@ -196,3 +216,41 @@ plumbing, not real-model behaviour. Real runs are in the results section.
 - Red engine learns by simple weights and parameter tweaks, not search or a model.
 - No persistence, auth or multi-user support.
 
+
+## Questions you might be asked
+
+**Isn't this just an allowlist?** Mostly, yes. What is added is that the allowlist is learned
+automatically from recorded behaviour, verified with a model checker that finds counterexamples
+(a tools-only policy breaks in 1 step, a file list in 1 step, adding a recipient list is proved),
+and paired with bait-file tripwires.
+
+**Your attacker is a script, not a real model.** Correct, and it is labelled on screen. The guard
+never reads text, so its guarantee does not depend on the model. Real-model runs are in the
+results above: Qwen 2.5 3B was fooled in 3 of 24 attacks unprotected and 0 of 24 protected. That
+is a small sample, not a rate.
+
+**What does it not stop?** Attacker text inside the body of an allowed reply (for example a reply
+to Alice that contains the attacker's words). The guard ignores bodies by design. Fixing it needs
+per-value provenance plus a way to approve content. The "Poison the reply body" preset shows it.
+
+**Is the proof real?** It is complete for the three-tool model: the guard only tests set
+membership and keeps one bit of state (killed or not), so a finite search covers sequences of any
+length. It checks the shipped guard code, not a model of it. It assumes the harness labels each
+call correctly.
+
+**What about false positives?** A new legitimate file or contact is blocked until it is recorded.
+A learn mode that asks for approval is future work.
+
+**Why not block anything an injection causes?** A strict "tainted call means no send" rule also
+blocks the legitimate replies a model writes. The recipient allowlist gives the same guarantee
+without that cost. Strict mode still exists as an option.
+
+**Why does a bait-file read count as a tripwire and not just a block?** A block can be a mistake.
+Touching a file no normal task uses is strong evidence of a hijack, so the session is killed and
+the causing sentence is shown. The bait check runs before the tool check.
+
+**Is it new?** No. Capability restriction and taint tracking for agents are active research. The
+contribution here is learning the policy from behaviour and verifying it at the tool-call boundary.
+
+**Does it need an API key?** No. The default mode uses no network. The optional real-model mode
+takes a key from an environment variable.
