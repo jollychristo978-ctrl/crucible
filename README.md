@@ -78,9 +78,12 @@ never reaches the real server. The task type is set by you with `--task`, never 
 answers). It is tested against that mock server and against the official MCP Python SDK on both
 sides (`examples/mcp_sdk_client.py`: SDK client, then the proxy, then an SDK-built server; needs
 `pip install mcp`, tested with mcp 2.3.0). `examples/claude_demo.py` runs a real Claude Code agent
-through the proxy with a per-run config; it needs `claude auth login` and has not been run
-successfully yet. Not tried with Claude Desktop or Cursor, and the HTTP/SSE transport is not
-supported. If the real server exits, the proxy exits too so the client does not hang.
+(a real MCP client) through the proxy with a per-run config; it needs `claude auth login`. It was
+run once successfully: the agent was asked for two ordinary emails, Alice's went out and Carol's,
+a contact the rulebook had never seen, was blocked. It shows a real model's tool calls being
+enforced, not a model being tricked (an earlier version that asked it to send fake keys to an
+outsider was refused by the model's own safeguards, so it no longer simulates an attack). Not tried
+with Claude Desktop or Cursor, and the HTTP/SSE transport is not supported. If the real server exits, the proxy exits too so the client does not hang.
 
 **Learn with approval.** When a call is blocked, the gate can ask a human: allow once, allow always
 for this task (the value joins the rulebook), or deny. A tripwire is never put to a human, prompts
