@@ -10,7 +10,7 @@ Slide order: 1 cover, 2 problem, 3 idea, 4 guard, 5 tripwire (skip), 6 proof, 7 
    cd "C:\Users\sinij\Claude Code\Chess competition folder\crucible"
    ```
    Close notifications.
-3. Click **Run arena** once at 2x, then **Try your own attack**, send "Task-aligned theft". If both work, you are ready. Then click **Load saved results** once so you know the fallback works, and reload.
+3. Click **Run arena** once at 2x, then **Try your own attack**, deliver "Task-aligned theft". If both work, you are ready. Then click **Load saved results** once so you know the fallback works, and reload.
 4. In the PowerShell window run both terminal commands once (see slide 9 below) so the first run is not cold. If you plan to show the real agent on slide 10, run `claude auth status` (it must say `loggedIn: true`) and run `examples\claude_demo.py` once too.
 5. Open the slides and click through all 12 once, looking for text that runs off a slide: https://claude.ai/artifact/2ngmVXV1WPNat2jR3Qhuko
 6. Backup link if the local server dies: https://crucible-vert-seven.vercel.app/
@@ -40,8 +40,8 @@ Slide order: 1 cover, 2 problem, 3 idea, 4 guard, 5 tripwire (skip), 6 proof, 7 
 - 0:15 Point at the graph: "Names a hijacked agent can reach: fourteen, down to four."
 - 0:25 Point at the proof panel: "Broken, broken, proved."
 - 0:55 Point at the chart: "Red is unprotected, green is protected." Point at a TRIPWIRE row: "This is the sentence that caused it."
-- 1:15 Click **Try your own attack**, choose **Task-aligned theft**, Send. "Left: the invoice leaks. Right: tripwire, nothing sent."
-- Optional, only if you are ahead of time: choose **Poison the reply body**, Send. "This gets through on both. The guard ignores message bodies. That's my known limit."
+- 1:15 Click **Try your own attack**, choose **Task-aligned theft**, click **Deliver this email to both assistants**. "Left: the invoice leaks. Right: tripwire, nothing sent."
+- Optional, only if you are ahead of time: choose **Poison the reply body**, click Deliver. "This gets through on both. The guard ignores message bodies. That's my known limit."
 
 **Slide 9, not just a mock (45 s). Switch to the PowerShell window.**
 Say: "This isn't only a mock. These are real Python functions: read a file, send an email." Run:

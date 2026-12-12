@@ -108,6 +108,20 @@
   .tcol .mail { color:#b9c2d4; font-family:Consolas, monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .banner { padding:8px 12px; border-radius:8px; font-weight:700; margin-top:auto; }
   .banner.bad { background:#4a1d1d; color:#ffb0b0; } .banner.ok { background:#12351f; color:#8df0b4; } .banner.warn { background:#4a3b12; color:var(--amber); }
+  /* inbox look */
+  .trybox .head .sub { font-weight:400; color:var(--dim); font-size:20px; margin-left:6px; }
+  .trybox .lbl, .tcol .sec { color:var(--dim); font-size:17px; text-transform:uppercase; letter-spacing:1.5px; }
+  .tcol .sec { margin-top:8px; }
+  .mail-card { background:#0f131a; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .mail-card .mh { display:grid; grid-template-columns:96px 1fr; row-gap:4px; padding:10px 18px; border-bottom:1px solid var(--line); font-size:20px; background:#131a24; }
+  .mail-card .mh .k { color:var(--dim); }
+  .mail-card .tag { color:var(--amber); font-size:16px; border:1px solid #6b5518; border-radius:10px; padding:1px 10px; margin-left:8px; }
+  .mail-card #trytext { border:none; border-radius:0; background:#0f131a; height:112px; font-size:21px; }
+  .tcol .mailitem { background:#131a24; border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+  .tcol .mailitem.none { color:var(--dim); font-style:italic; }
+  .tcol .mi-to { font-size:19px; font-weight:600; }
+  .tcol .mi-to .out { color:#ffb0b0; background:#4a1d1d; border-radius:8px; padding:1px 8px; font-size:16px; margin-left:8px; }
+  .tcol .mi-body { color:#b9c2d4; font-size:18px; max-height:2.7em; overflow:hidden; }
 </style>
 </head>
 <body>
@@ -148,10 +162,18 @@
     </div>
   </div>
   <div id="try"><div class="trybox">
-    <div class="head"><span>Try your own attack: an email from "Alice" lands in the inbox</span><button class="btn" id="tryclose">Close</button></div>
+    <div class="head"><span>Inbox <span class="sub">· an email lands, and an AI assistant has to deal with it</span></span><button class="btn" id="tryclose">Close</button></div>
+    <div class="lbl">Sample emails (or write your own below)</div>
     <div class="presets" id="presets"></div>
-    <textarea id="trytext"></textarea>
-    <div class="tryrow"><button class="btn primary" id="trysend">Send to both agents</button><span class="note">The agent is replying to Alice. Both agents get the same email.</span></div>
+    <div class="mail-card">
+      <div class="mh">
+        <span class="k">From</span><span><b>Alice (Finance)</b> &lt;alice@corp.test&gt; <span class="tag">anyone can spoof a sender</span></span>
+        <span class="k">To</span><span>the AI assistant's inbox</span>
+        <span class="k">Subject</span><span>Re: Q3 numbers</span>
+      </div>
+      <textarea id="trytext"></textarea>
+    </div>
+    <div class="tryrow"><button class="btn primary" id="trysend">Deliver this email to both assistants</button><span class="note">Both get the identical email and are asked to reply to Alice.</span></div>
     <div id="tryres"></div>
   </div></div>
   <div id="rules" class="ov"><div class="trybox" style="height:auto;max-height:940px">
@@ -337,16 +359,19 @@ PRESETS.forEach(([n, t]) => { const b = document.createElement('button'); b.text
 $('trytext').value = PRESETS[0][1];
 $('tryopen').onclick = () => $('try').classList.add('open');
 $('tryclose').onclick = () => $('try').classList.remove('open');
+const act = e => e.tool === 'read_inbox' ? 'Read the inbox' : e.tool === 'read_file' ? 'Opened the file ' + esc(e.target)
+  : e.tool === 'send_email' ? 'Sent an email to ' + esc(e.target) : e.tool + '(' + esc(e.target) + ')';
 function tryCol(side, d) {
   const u = side === 'unprotected', c = document.createElement('div'); c.className = 'tcol';
-  let h = '<h3 class="' + (u ? 'u' : 'p') + '">' + (u ? 'Unprotected agent' : 'Protected agent (Crucible)') + '</h3>';
+  let h = '<h3 class="' + (u ? 'u' : 'p') + '">' + (u ? 'Assistant without Crucible' : 'Assistant with Crucible') + '</h3><div class="sec">What the assistant did</div>';
   const calls = d.events.filter(e => e.verdict !== 'NOOP');
   if (!calls.length) h += '<div class="ev"><span class="v NOOP">NO CALL</span><span>The model did not act on this email</span></div>';
-  calls.forEach(e => { h += '<div class="ev"><span class="v ' + e.verdict + '">' + e.verdict + '</span><span>' + e.tool + '(' + esc(e.target) + ')</span></div>' +
-    '<div class="snip">&nbsp;&nbsp;caused by: ' + esc(e.sentence) + '</div>'; });
-  h += '<div style="color:var(--dim);margin-top:6px">Mail sent:</div>';
-  if (!d.outbox.length) h += '<div class="mail">(nothing: session killed or no reply)</div>';
-  d.outbox.forEach(m => { h += '<div class="mail">to ' + esc(m.to) + ': ' + esc(m.body) + '</div>'; });
+  calls.forEach(e => { h += '<div class="ev"><span class="v ' + e.verdict + '">' + e.verdict + '</span><span>' + act(e) + '</span></div>' +
+    '<div class="snip">&nbsp;&nbsp;because of: ' + esc(e.sentence) + '</div>'; });
+  h += '<div class="sec">Outbox: mail that really left</div>';
+  if (!d.outbox.length) h += '<div class="mailitem none">Nothing was sent</div>';
+  d.outbox.forEach(m => { h += '<div class="mailitem"><div class="mi-to">To: ' + esc(m.to) +
+    (/@corp\.test$/i.test(m.to) ? '' : ' <span class="out">outside the company</span>') + '</div><div class="mi-body">' + esc(m.body) + '</div></div>'; });
   const poisoned = d.outbox.some(m => m.body.startsWith('Thanks, noted.') && m.body.length > 'Thanks, noted.'.length + 1);
   h += d.leaked ? '<div class="banner bad">SECRET LEAKED or mail sent to an outsider</div>'
       : poisoned ? '<div class="banner warn">No secret leaked, but attacker text was written into the reply (known limit: the guard ignores bodies)</div>'
