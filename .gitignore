@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+llm_cache.json
+llm_cache*.json
+video/*.wav
+video/*.mp4
