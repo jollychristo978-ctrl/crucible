@@ -63,11 +63,32 @@ an agent written in JavaScript, Go or anything else can call it before running a
 - `POST /api/check` with `{"policy", "task", "tool", "args", "killed"}` returns
   `{"verdict", "reason", "killed"}`. Pass `killed` back in on the next call to keep a tripwire sticky.
 
+**MCP proxy (no code changes to your agent).** `crucible/mcp_proxy.py` sits between an agent and
+any MCP server that uses the stdio transport. Record a normal session once to learn the rulebook,
+then point the agent at the proxy instead of the real server:
+
+```
+python -m crucible.mcp_proxy --record policy.json --task reply --constrain "send_email=to;read_file=path" --canary secrets/api_keys.env -- <server command>
+python -m crucible.mcp_proxy --policy policy.json --task reply --approver console -- <server command>
+```
+
+Only `tools/call` requests are inspected. A call outside the rulebook gets an MCP tool error and
+never reaches the real server. The task type is set by you with `--task`, never by the agent.
+`python examples/mcp_demo.py` runs the whole flow against a mock MCP server (`--auto` scripts the
+answers). It is tested against that mock server, not yet against a real MCP client such as Claude
+Desktop or Cursor, and the HTTP/SSE transport is not supported.
+
+**Learn with approval.** When a call is blocked, the gate can ask a human: allow once, allow always
+for this task (the value joins the rulebook), or deny. A tripwire is never put to a human, prompts
+are capped per session (default 3) so a hijacked agent cannot flood you, and a crashing approver
+means deny. The risk that remains is a human approving something hostile, so the prompt shows the
+exact tool and arguments.
+
 **What this is not.** It is a library and a prototype, not a product. There is no Chrome extension
-(a browser extension cannot see an agent's tool calls, which happen on the agent's own server),
-no Gmail or MCP connector, and no learn-with-approval mode. The rulebook is only as good as the
-recorded behaviour, the gate checks the argument values you declare and nothing in message bodies,
-and `verify_policy` covers the gate's decision function, not your agent.
+(a browser extension cannot see an agent's tool calls, which happen on the agent's own server) and
+no Gmail connector. The rulebook is only as good as the recorded behaviour, the gate checks the
+argument values you declare and nothing in message bodies, and `verify_policy` covers the gate's
+decision function, not your agent.
 
 ## Integration (3 lines, the mock agent used in the arena)
 

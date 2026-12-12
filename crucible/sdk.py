@@ -57,16 +57,53 @@ def learn(calls, constrain, canaries=()):
 
 
 class Gate:
-    def __init__(self, policy):
+    def __init__(self, policy, approver=None, max_approvals=3):
+        """approver(request) -> "once" | "always" | "deny": asked when a call is BLOCKED (never for
+        a tripwire). Capped per session so a hijacked agent cannot flood the human with prompts."""
         self.policy = policy
         self.canaries = set(policy.get("canaries", []))
         self.task = None
         self.killed = False
+        self.approver = approver
+        self.max_approvals = max_approvals
+        self.approvals_used = 0
+        self.approvals = []
 
     def begin(self, task):
         """Trusted: the task type comes from the user's request, not from content."""
         self.task = task
         self.killed = False
+        self.approvals_used = 0
+
+    def decide_with_approval(self, tool, args):
+        verdict, reason = self.decide(tool, args)
+        constrained = self.policy.get("constrain", {}).get(tool, [])
+        if (verdict != "BLOCK" or self.approver is None or self.killed
+                or any(args.get(a) is None for a in constrained)):
+            return verdict, reason
+        if self.approvals_used >= self.max_approvals:
+            return "BLOCK", "approval limit reached for this session (%d)" % self.max_approvals
+        self.approvals_used += 1
+        request = {"task": self.task, "tool": tool, "args": dict(args), "reason": reason}
+        try:
+            answer = self.approver(request)
+        except Exception:                                       # a broken approver means no
+            answer = "deny"
+        self.approvals.append(dict(request, answer=answer))
+        if answer == "once":
+            return "ALLOW", "approved once by a human"
+        if answer == "always":
+            self._remember(tool, args)
+            return "ALLOW", "approved by a human and added to the rulebook"
+        return "BLOCK", "denied by a human"
+
+    def _remember(self, tool, args):
+        constrained = self.policy.get("constrain", {}).get(tool, [])
+        entry = self.policy["tasks"].setdefault(self.task, {}).setdefault(tool, {a: [] for a in constrained})
+        for a in constrained:
+            v = norm(args[a])
+            if v not in entry[a]:
+                entry[a] = sorted(entry[a] + [v])
 
     def decide(self, tool, args):
         if self.killed:
@@ -106,7 +143,7 @@ def protect(tools, gate):
         @functools.wraps(fn)
         def guarded(*args, **kwargs):
             call_args = _bind(fn, args, kwargs)
-            verdict, reason = gate.decide(name, call_args)
+            verdict, reason = gate.decide_with_approval(name, call_args)
             if verdict == "TRIPWIRE":
                 raise SessionKilled(verdict, reason, name, call_args)
             if verdict != "ALLOW":
