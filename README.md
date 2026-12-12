@@ -27,7 +27,49 @@ Crucible assumes the model will be fooled and limits what it can do.
 Think of a badge that opens only the doors the job needs: a con artist who fools the employee
 still cannot open the vault.
 
-## Integration (3 lines)
+## Use it on your own agent
+
+`crucible/sdk.py` works with any tools: you declare which arguments are sensitive (paths,
+recipients, URLs), run your normal tasks once, and it learns the rulebook.
+
+```python
+from crucible.sdk import Recorder, Gate, protect, verify_policy
+
+CONSTRAIN = {"read_file": ["path"], "send_email": ["to"]}      # arguments that must stay in bounds
+rec = Recorder(CONSTRAIN)
+tools = rec.wrap({"read_file": read_file, "send_email": send_email})   # your real functions
+rec.task = "reply"                  # trusted: from the user's request, never from message content
+# ...run your normal tasks through `tools`...
+policy = rec.learn(canaries=["secrets/api_keys.env"])         # bait values: touching one kills the session
+print(verify_policy(policy))        # exhaustive check of the gate over every learned/bait/unseen value
+
+gate = Gate(policy)
+safe = protect({"read_file": read_file, "send_email": send_email}, gate)
+gate.begin("reply")
+safe["send_email"](to="billing@evil.test", body="...")        # raises Blocked, nothing is sent
+```
+
+To put it in an agent loop (OpenAI, Anthropic, LangChain or your own), give the loop `safe` instead
+of the raw functions, call `gate.begin(task_type)` when a user request starts, and catch
+`Blocked` and `SessionKilled`. A runnable version with real functions is
+`examples/real_tools_demo.py`. The framework wiring itself is a sketch: it is tested here with
+plain Python functions, not against a live OpenAI, Anthropic or LangChain agent.
+
+**HTTP sidecar (any language).** The server also exposes the gate as two stateless endpoints, so
+an agent written in JavaScript, Go or anything else can call it before running a tool:
+
+- `POST /api/learn` with `{"calls": [{"task", "tool", "args"}], "constrain": {...}, "canaries": [...]}`
+  returns `{"policy", "proof"}`.
+- `POST /api/check` with `{"policy", "task", "tool", "args", "killed"}` returns
+  `{"verdict", "reason", "killed"}`. Pass `killed` back in on the next call to keep a tripwire sticky.
+
+**What this is not.** It is a library and a prototype, not a product. There is no Chrome extension
+(a browser extension cannot see an agent's tool calls, which happen on the agent's own server),
+no Gmail or MCP connector, and no learn-with-approval mode. The rulebook is only as good as the
+recorded behaviour, the gate checks the argument values you declare and nothing in message bodies,
+and `verify_policy` covers the gate's decision function, not your agent.
+
+## Integration (3 lines, the mock agent used in the arena)
 
 ```python
 from crucible import Crucible
