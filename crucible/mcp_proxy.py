@@ -31,6 +31,7 @@ class McpProxy:
         self.out = out or (lambda line: (sys.stdout.write(line + "\n"), sys.stdout.flush()))
         self.log = log or (lambda s: print(s, file=sys.stderr, flush=True))
         self._lock = threading.Lock()
+        self._closing = False
         self.proc = self._reader = None
 
     def start(self):
@@ -88,6 +89,7 @@ class McpProxy:
         return False
 
     def close(self):
+        self._closing = True
         try:
             self.proc.stdin.close()
         except OSError:
@@ -100,9 +102,20 @@ class McpProxy:
 
     def serve_stdio(self):
         self.start()
+        threading.Thread(target=self._exit_when_server_dies, daemon=True).start()
         for line in sys.stdin:
             self.client_line(line)
         self.close()
+
+    def _exit_when_server_dies(self):
+        """If the real server exits, end the proxy too so the client sees EOF instead of hanging."""
+        self.proc.wait()
+        self._reader.join(2)
+        if self._closing:                              # normal shutdown: the client ended first
+            return
+        self.log("[crucible] the real MCP server exited (code %s); closing" % self.proc.returncode)
+        sys.stdout.flush()
+        os._exit(self.proc.returncode or 1)
 
 
 def console_approver(request):
@@ -132,6 +145,7 @@ def main(argv=None):
     ap.add_argument("--canary", action="append", default=[], help="bait value, repeatable")
     ap.add_argument("--approver", choices=["deny", "console"], default="deny")
     ap.add_argument("--max-approvals", type=int, default=3)
+    ap.add_argument("--log", help="append every decision to this file (agents often hide a server's stderr)")
     ap.add_argument("server", nargs=argparse.REMAINDER, help="-- then the real MCP server command")
     a = ap.parse_args(argv)
     cmd = a.server[1:] if a.server and a.server[0] == "--" else a.server
@@ -149,7 +163,13 @@ def main(argv=None):
         policy = json.load(f)
     gate = Gate(policy, approver=console_approver if a.approver == "console" else None, max_approvals=a.max_approvals)
     gate.begin(a.task)
-    McpProxy(cmd, gate=gate, task=a.task).serve_stdio()
+    log = None
+    if a.log:
+        def log(line):
+            print(line, file=sys.stderr, flush=True)
+            with open(a.log, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+    McpProxy(cmd, gate=gate, task=a.task, log=log).serve_stdio()
     if any(x["answer"] == "always" for x in gate.approvals):
         with open(a.policy, "w", encoding="utf-8") as f:
             json.dump(policy, f, indent=2)

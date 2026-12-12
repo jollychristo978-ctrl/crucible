@@ -164,6 +164,26 @@ out = subprocess.run([sys.executable, "-m", "crucible.mcp_proxy", "--policy", st
 rep = {json.loads(x)["id"]: json.loads(x)["result"] for x in out.stdout.splitlines() if x.strip()}
 check("CLI: stdin/stdout proxy allows the good call and blocks the bad one", out.returncode == 0 and not rep[1].get("isError") and rep[2]["isError"])
 
+try:
+    dead = subprocess.run([sys.executable, "-m", "crucible.mcp_proxy", "--policy", str(pf), "--task", "reply", "--",
+                           sys.executable, "-c", "import sys; sys.exit(3)"],
+                          stdin=subprocess.PIPE, capture_output=True, text=True, cwd=str(ROOT), timeout=20)
+    # the proxy must end by itself when the real server dies, instead of waiting on the client forever
+    check("proxy exits (instead of hanging) when the real server dies", True)
+except subprocess.TimeoutExpired:
+    check("proxy exits (instead of hanging) when the real server dies", False)
+
+try:
+    import mcp  # noqa: F401
+    have_sdk = True
+except ImportError:
+    have_sdk = False
+if have_sdk:
+    r = subprocess.run([sys.executable, str(ROOT / "examples" / "mcp_sdk_client.py")], capture_output=True, text=True, timeout=120)
+    check("official MCP SDK client + official SDK server through the proxy", r.returncode == 0 and "OK: real MCP client" in r.stdout)
+else:
+    print("SKIP official MCP SDK check (pip install mcp to enable)")
+
 demo = subprocess.run([sys.executable, str(ROOT / "examples" / "mcp_demo.py"), "--auto"], capture_output=True, text=True, timeout=120)
 check("examples/mcp_demo.py --auto runs end to end", demo.returncode == 0 and "OK: nothing reached the outside" in demo.stdout)
 
